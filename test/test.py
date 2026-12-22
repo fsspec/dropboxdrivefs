@@ -1,11 +1,15 @@
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 from unittest.mock import patch, call
+import zipfile
 import dropbox
 
 import dropboxdrivefs
 from dropboxdrivefs import DropboxDriveFileSystem
-
-import os
 
 # Get the directory containing the current file
 dropboxdrivefs_dir = os.path.dirname(os.path.dirname( os.path.abspath(__file__)))
@@ -133,6 +137,55 @@ class TestMetadata(unittest.TestCase):
         info = self.fs._refactor_metadata(self.metadata[0], detail=False)
 
         self.assertEqual(info, "file1.txt")
+
+
+class TestPackaging(unittest.TestCase):
+    def test_wheel_only_installs_dropboxdrivefs_package(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            src_dir = os.path.join(tmpdir, "src")
+            wheel_dir = os.path.join(tmpdir, "wheel")
+            os.makedirs(wheel_dir)
+            shutil.copytree(
+                dropboxdrivefs_dir,
+                src_dir,
+                ignore=shutil.ignore_patterns(
+                    ".git",
+                    ".pytest_cache",
+                    "__pycache__",
+                    "build",
+                    "dist",
+                    "*.egg-info",
+                ),
+            )
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    (
+                        "import sys, setuptools.build_meta as bm; "
+                        "print(bm.build_wheel(sys.argv[1]))"
+                    ),
+                    wheel_dir,
+                ],
+                cwd=src_dir,
+                check=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            wheels = [f for f in os.listdir(wheel_dir) if f.endswith(".whl")]
+            self.assertEqual(len(wheels), 1)
+            with zipfile.ZipFile(os.path.join(wheel_dir, wheels[0])) as zf:
+                names = zf.namelist()
+                top_level_files = [n for n in names if n.endswith("top_level.txt")]
+                self.assertEqual(len(top_level_files), 1)
+                top_level = zf.read(top_level_files[0]).decode("utf-8").splitlines()
+
+            self.assertEqual(top_level, ["dropboxdrivefs"])
+            self.assertTrue(any(n.startswith("dropboxdrivefs/") for n in names))
+            self.assertFalse(
+                any(n.startswith(("test/", "example_file/", "recipe/")) for n in names)
+            )
 
 
 if __name__ == "__main__":
