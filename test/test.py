@@ -47,6 +47,17 @@ class TestDropboxCopy(unittest.TestCase):
         mock_files_copy.assert_has_calls([call(os.path.join(dropboxdrivefs_dir, "example_file/test_db/test1.txt"), "/target/newdir/newfile.txt")])
     
 
+    @patch.object(dropbox.Dropbox, "files_delete_v2")
+    def test_copy_multiple_files_on_error_raise(self, mock_delete, mock_files_copy):
+        files = ["/source/file1", "/source/file2"]
+        mock_files_copy.side_effect = RuntimeError("copy failed")
+        with self.assertRaises(RuntimeError):
+            self.fs.cp(files, "/target/", on_error="raise")
+        self.assertEqual(mock_files_copy.call_count, 1)
+        with self.assertRaises(RuntimeError):
+            self.fs.mv(files, "/target/")
+        mock_delete.assert_not_called()
+
     def test_copy_multiple_files_to_dir(self, mock_files_copy):
 
         self.fs.cp([os.path.join(dropboxdrivefs_dir, "example_file/test_db/test1.txt"), 
