@@ -34,6 +34,38 @@ class TestDropboxCopy(unittest.TestCase):
             self.fs.cp(os.path.join(dropboxdrivefs_dir, "example_file/"), "/target/newdir/", recursive=False)
         self.assertEqual(str(context.exception), "recursive should be True for folder copying")
     
+    @patch.object(dropbox.Dropbox, "files_delete_v2")
+    @patch.object(dropbox.Dropbox, "files_list_folder")
+    @patch.object(dropbox.Dropbox, "files_get_metadata")
+    def test_copy_dir_to_existing_dir(self, mock_get_metadata, mock_list_folder, mock_delete, mock_files_copy):
+        # 1e. Directory to existing directory
+        tree = ["/source", "/source/new.txt", "/source/old.txt", "/source/sub",
+                "/target", "/target/keep.txt", "/target/old.txt"]
+
+        def metadata(path):
+            if path not in tree:
+                error = dropbox.files.GetMetadataError.path(dropbox.files.LookupError.not_found)
+                raise dropbox.exceptions.ApiError("id", error, None, None)
+            if path.endswith(".txt"):
+                return dropbox.files.FileMetadata(name=os.path.basename(path), path_display=path, size=1)
+            return dropbox.files.FolderMetadata(name=os.path.basename(path), path_display=path)
+
+        mock_get_metadata.side_effect = metadata
+        mock_list_folder.side_effect = lambda path, **kwargs: dropbox.files.ListFolderResult(
+            entries=[metadata(p) for p in tree if os.path.dirname(p) == path], has_more=False
+        )
+        mock_delete.side_effect = lambda path: dropbox.files.DeleteResult(metadata=metadata(path))
+        self.fs.cp("/source/", "/target/", recursive=True)
+        mock_delete.assert_called_once_with("/target/old.txt")
+        self.assertEqual(mock_files_copy.call_args_list, [call("/source/new.txt", "/target/new.txt"),
+                                                          call("/source/old.txt", "/target/old.txt"),
+                                                          call("/source/sub", "/target/sub")])
+
+        mock_delete.reset_mock()
+        for source in ["/missing/", "/target/"]:
+            self.fs.cp(source, "/target/", recursive=True)
+        mock_delete.assert_not_called()
+
     def test_copy_file_to_dir(self, mock_files_copy): # 1a. File to existing directory
         self.fs.cp(os.path.join(dropboxdrivefs_dir, "example_file/test_db/test1.txt"), '/target/')
         self.assertEqual(mock_files_copy.call_count, 1)
