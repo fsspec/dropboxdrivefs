@@ -198,7 +198,7 @@ class DropboxDriveFileSystem(AbstractFileSystem):
                 if on_error == 'raise':
                     assert not file_path.endswith('/'), 'multiple file copy should takes files as input'
                 try:
-                    self.copy(file_path, path2)
+                    self.copy(file_path, path2, recursive=recursive, on_error=on_error)
                 except BaseException as e:
                     if on_error == 'raise':
                         raise e
