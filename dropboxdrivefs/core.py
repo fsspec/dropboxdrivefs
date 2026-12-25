@@ -113,7 +113,12 @@ class DropboxDriveFileSystem(AbstractFileSystem):
     def info(self, url, **kwargs):
         """Get info of URL
         """
-        metadata = self.dbx.files_get_metadata(url)
+        try:
+            metadata = self.dbx.files_get_metadata(url)
+        except ApiError as error:
+            if error.error.is_path() and error.error.get_path().is_not_found():
+                raise FileNotFoundError(url) from error
+            raise
         return self._refactor_metadata(metadata)
 
     def _open(
