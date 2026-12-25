@@ -133,6 +133,16 @@ class TestMetadata(unittest.TestCase):
         self.assertEqual(info["size"], None)
         self.assertEqual(info["type"], None)
 
+    @patch.object(dropbox.Dropbox, "files_get_metadata")
+    def test_info_missing_path(self, mock_get_metadata):
+        lookup = dropbox.files.LookupError.not_found
+        mock_get_metadata.side_effect = dropbox.exceptions.ApiError(
+            "id", dropbox.files.GetMetadataError.path(lookup), None, None
+        )
+        with self.assertRaises(FileNotFoundError):
+            self.fs.info("/missing")
+        self.assertFalse(self.fs.isdir("/missing"))
+
     def test_info_no_details(self):
         info = self.fs._refactor_metadata(self.metadata[0], detail=False)
 
