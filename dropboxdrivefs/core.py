@@ -206,17 +206,19 @@ class DropboxDriveFileSystem(AbstractFileSystem):
             if path1.endswith('/') and path2.endswith('/'):
                 if on_error == 'raise':
                     assert recursive, 'recursive should be True for folder copying'
-                if not self.exists(path2[:-1]):
-                    path1 = path1[:-1]
-                    path2 = path2[:-1]
-                else:
-                    try:
-                        self.rm(path2[:-1], recursive=True)
-                    except BaseException as e:
-                        if on_error == 'raise':
-                            raise e
-                    path1 = path1[:-1]
-                    path2 = path2[:-1]
+                path1 = path1[:-1]
+                path2 = path2[:-1]
+                # files_copy fails if path2 exists. Dropbox paths are case-insensitive.
+                if path1.lower() != path2.lower() and all(self.exists(p) and self.isdir(p) for p in (path2, path1)):
+                    for entry in self.ls(path1):
+                        target = path2 + '/' + entry['name'].split('/')[-1]
+                        if entry['type'] == 'directory':
+                            self.copy(entry['name'] + '/', target + '/', recursive=recursive, on_error=on_error)
+                        else:
+                            if self.isfile(target):
+                                self._rm(target)
+                            self.copy(entry['name'], target, recursive=recursive, on_error=on_error)
+                    return
             elif path2.endswith('/'):
                 path2 = path2 + path1.split('/')[-1]
             try:
